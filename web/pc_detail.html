@@ -485,7 +485,10 @@
 <script>
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);
-const SYM=params.get('sym')||'MA2610';
+const SYM=params.get('sym')||'';
+// 没带品种就回矩阵页选（2026-12-11 修：原来默认写死 2026-09 的 MA2610，
+// 裸开 /pc/detail 会取不到合约 → 后端 CONTRACT_MAP[symbol] KeyError 500）
+if(!SYM) location.replace('/pc/matrix');
 // 返回目标：进入详情页时若来源不是详情页（=从列表/监控页进来），记住入口；
 // 之后上下箭头切品种产生的详情页历史全部跳过，返回一键直达入口页
 (function(){
@@ -1232,11 +1235,15 @@ function connect(){
         }
         try{ showAlertPopup(m); }catch(e){ console.error('[alert popup]', e); }
       }else if(m.type==='pattern_alert'){
-        // 形态预警（背驰V反/三买卖点）：弹窗提示，点击跳矩阵页
+        // 形态预警：候选类受监控页同一套开关控制（2026-12-03 修：此前详情页完全绕过开关）
+        if(m.first===false) return;
+        if(!_isConfEvt(m) && !_lsOn('cl_popup_cand_card')) return;
         try{ showPatternPopup(m); }catch(e){ console.error('[pattern popup]', e); }
       }else if(m.type==='pattern_alert_update'){
         // 延续触发：同指纹原卡刷新（全局组件按 fp 去重）
-        try{ m._upd=true; showPatternPopup(m); }catch(e){ console.error('[pattern popup]', e); }
+        m._upd=true;
+        if(!_isConfEvt(m) && !_lsOn('cl_popup_cand_card')) return;
+        try{ showPatternPopup(m); }catch(e){ console.error('[pattern popup]', e); }
       }else if(m.type==='devices'){
         window._devices=m.devices||[];
       }
@@ -1730,6 +1737,15 @@ function showAlertPopup(alert){
   playAlertSound();
 }
 
+// 候选类开关（2026-12-03）：与监控页 popup_cards.js 共用 localStorage 键，一处关闭全局生效
+function _isConfEvt(m){
+  const p=(m&&m.pattern)||'';
+  return p.indexOf('CONF')>=0 || p.indexOf('TRIG')>=0;
+}
+function _lsOn(k){
+  try{ return localStorage.getItem(k)!=='0'; }catch(e){ return true; }
+}
+
 function showPatternPopup(m){
   const long=(m.side||'long')==='long';
   const st=(m.pattern||'').indexOf('CONF')>=0?'确认':(m.pattern||'').indexOf('TRIG')>=0?'触发':'候选';
@@ -1747,7 +1763,8 @@ function showPatternPopup(m){
     onClick:()=>location.href='/pc/matrix',
     href:'/pc/matrix'   // 跨页面恢复后仍可点击（popup_cards.js）
   });
-  playAlertSound();
+  // 候选铃声开关（2026-12-03）：候选类关铃时不响，确认/触发始终响
+  if(_isConfEvt(m) || _lsOn('cl_popup_cand_beep')) playAlertSound();
 }
 
 function playAlertSound(){

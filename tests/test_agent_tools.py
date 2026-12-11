@@ -57,8 +57,9 @@ schemas, executors = T.build_registry(PACK)
 
 def main():
     names = [s['function']['name'] for s in schemas]
-    T_('注册 6 个工具', set(names) == {'get_week_overview', 'query_trades', 'calc_stats',
-                                      'query_audit', 'query_questions', 'get_user_notes'})
+    T_('注册 7 个工具（2026-11-15 v5 加 kb_search）',
+       set(names) == {'get_week_overview', 'query_trades', 'calc_stats',
+                      'query_audit', 'query_questions', 'get_user_notes', 'kb_search'})
     T_('schema 均为 OpenAI function 格式', all(
         s['type'] == 'function' and isinstance(s['function']['parameters'], dict) for s in schemas))
 

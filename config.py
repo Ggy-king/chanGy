@@ -20,22 +20,22 @@ CONTRACTS = [
     {"symbol": "v2701",  "name": "PVC",    "exchange": "DCE"},           # 2 化工（低保证金低摩擦）
     {"symbol": "SA2701", "name": "纯碱",   "exchange": "CZCE"},          # 3 化工（最低保证金）
     {"symbol": "jm2701", "name": "焦煤",   "exchange": "DCE"},           # 4 煤焦（波动额大）
-    {"symbol": "RU2701", "name": "橡胶",   "exchange": "SHFE"},          # 5 橡胶（摩擦最低+振幅最大）
-    {"symbol": "SR2701", "name": "白糖",   "exchange": "CZCE"},          # 6 软商品（稳健）
-    {"symbol": "SP2701", "name": "纸浆",   "exchange": "SHFE"},          # 7 轻工（干净备用）
+    {"symbol": "RU2705", "name": "橡胶",   "exchange": "SHFE"},          # 5 橡胶（摩擦最低+振幅最大）
+    {"symbol": "SR2705", "name": "白糖",   "exchange": "CZCE"},          # 6 软商品（稳健）
+    {"symbol": "SP2703", "name": "纸浆",   "exchange": "SHFE"},          # 7 轻工（干净备用）
     {"symbol": "jd2701", "name": "鸡蛋",   "exchange": "DCE"},           # 8 农副（流畅但成本略伤）
-    {"symbol": "CJ2701", "name": "红枣",   "exchange": "CZCE"},          # 9 果品（ER高，盘子7.7亿已达标）
-    {"symbol": "AP2701", "name": "苹果",   "exchange": "CZCE"},          # 0 果品·热键0（埋伏型）
-    {"symbol": "CF2701", "name": "棉花",   "exchange": "CZCE"},          # 11 棉花（老主力，ER低但稳）
-    {"symbol": "UR2701", "name": "尿素",   "exchange": "CZCE"},          # 12 尿素（外盘驱动独立：印度招标/国际气价）
+    {"symbol": "CJ2705", "name": "红枣",   "exchange": "CZCE"},          # 9 果品（ER高，盘子7.7亿已达标）
+    {"symbol": "AP2705", "name": "苹果",   "exchange": "CZCE"},          # 0 果品·热键0（埋伏型）
+    {"symbol": "CF2705", "name": "棉花",   "exchange": "CZCE"},          # 11 棉花（老主力，ER低但稳）
+    {"symbol": "UR2703", "name": "尿素",   "exchange": "CZCE"},          # 12 尿素（外盘驱动独立：印度招标/国际气价）
     {"symbol": "m2701",  "name": "豆粕",   "exchange": "DCE",  "scan": False},  # 13 豆粕 流动性118万手第一
-    {"symbol": "p2701",  "name": "棕榈油", "exchange": "DCE",  "scan": False},  # 14 棕榈油
-    {"symbol": "pg2612", "name": "液化气", "exchange": "DCE"},           # 15 原油链代餐（后续可换 SC 同模块替换）
-    {"symbol": "NI2612", "name": "沪镍",   "exchange": "SHFE"},          # 16 沪镍（观察档）
-    {"symbol": "lh2701", "name": "生猪",   "exchange": "DCE"},           # 17 生猪（ER全场第一）
+    {"symbol": "p2705",  "name": "棕榈油", "exchange": "DCE",  "scan": False},  # 14 棕榈油
+    {"symbol": "pg2701", "name": "液化气", "exchange": "DCE"},           # 15 原油链代餐（后续可换 SC 同模块替换）
+    {"symbol": "NI2701", "name": "沪镍",   "exchange": "SHFE"},          # 16 沪镍（观察档）
+    {"symbol": "lh2703", "name": "生猪",   "exchange": "DCE"},           # 17 生猪（ER全场第一）
     {"symbol": "lc2701", "name": "碳酸锂", "exchange": "GFEX", "scan": False},  # 18 碳酸锂 （效率第4）
-    {"symbol": "AG2612", "name": "银",     "exchange": "SHFE",  "scan": False}, # 19 银（贵金属）
-    {"symbol": "SN2612", "name": "锡",     "exchange": "SHFE",  "scan": False}, # 20 锡（Shift+0）
+    {"symbol": "AG2702", "name": "银",     "exchange": "SHFE",  "scan": False}, # 19 银（贵金属）
+    {"symbol": "SN2701", "name": "锡",     "exchange": "SHFE",  "scan": False}, # 20 锡（Shift+0）
     # 落选（2026-10-30 终审）：花生=效率/流动性双垫底+无夜盘；沪铜=与银宏观驱动重叠；工业硅=与碳酸锂同链且效率差4倍
     # {"symbol": "PK2611", "name": "花生",   "exchange": "CZCE"},
 ]

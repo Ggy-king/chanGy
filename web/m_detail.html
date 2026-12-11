@@ -54,7 +54,8 @@
 <script>
 var $=function(id){return document.getElementById(id);};
 var params=new URLSearchParams(location.search);
-var SYM=params.get('sym')||'MA2610';
+var SYM=params.get('sym')||'';
+if(!SYM) location.replace('/m');   // 没带品种回列表页（2026-12-11 修：原来默认写死过期合约 MA2610）
 var U_SIDE=params.get('side');
 var U_PRICE=params.get('price');
 var U_TIME=params.get('time');

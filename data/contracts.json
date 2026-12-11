@@ -17,15 +17,15 @@
    "name": "焦煤"
   },
   {
-   "symbol": "RU2701",
+   "symbol": "RU2705",
    "name": "橡胶"
   },
   {
-   "symbol": "SR2701",
+   "symbol": "SR2705",
    "name": "白糖"
   },
   {
-   "symbol": "SP2701",
+   "symbol": "SP2703",
    "name": "纸浆"
   },
   {
@@ -33,19 +33,19 @@
    "name": "鸡蛋"
   },
   {
-   "symbol": "CJ2701",
+   "symbol": "CJ2705",
    "name": "红枣"
   },
   {
-   "symbol": "AP2701",
+   "symbol": "AP2705",
    "name": "苹果"
   },
   {
-   "symbol": "CF2701",
+   "symbol": "CF2705",
    "name": "棉花"
   },
   {
-   "symbol": "UR2701",
+   "symbol": "UR2703",
    "name": "尿素"
   },
   {
@@ -53,19 +53,19 @@
    "name": "豆粕"
   },
   {
-   "symbol": "p2701",
+   "symbol": "p2705",
    "name": "棕榈油"
   },
   {
-   "symbol": "pg2612",
+   "symbol": "pg2701",
    "name": "液化气"
   },
   {
-   "symbol": "NI2612",
+   "symbol": "NI2701",
    "name": "沪镍"
   },
   {
-   "symbol": "lh2701",
+   "symbol": "lh2703",
    "name": "生猪"
   },
   {
@@ -73,13 +73,13 @@
    "name": "碳酸锂"
   },
   {
-   "symbol": "AG2612",
+   "symbol": "AG2702",
    "name": "银"
   },
   {
-   "symbol": "SN2612",
+   "symbol": "SN2701",
    "name": "锡"
   }
  ],
- "ts": 1795057575.62643
+ "ts": 1796975895.161443
 }

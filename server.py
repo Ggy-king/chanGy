@@ -1495,6 +1495,104 @@ async def pattern_loop():
             await asyncio.sleep(30)
 
 
+# ==================== 主力合约自动切换（2026-11-23 用户定稿） ====================
+# 规则：天勤主连(KQ.m@品种) 的 underlying_symbol = 当前主力（持仓量最大原则，同花顺/文华同款）。
+# 与 config 不一致 → 连续两轮检查一致才切换（防移仓期抖动）；该品种有持仓 → 暂缓（平仓后自动切）。
+# 切换动作：改 config.py 对应行 + 内存 CONTRACTS/CONTRACT_MAP 同步 + contracts.json 推 Gitee（手机端自动跟随）。
+_dominant_candidate = {}   # 品种前缀(大写) -> {'sym': 新合约, 'seen': 连续确认次数}
+
+
+def _product_prefix(symbol):
+    """'MA2701' -> 'MA'（品种前缀，大写）。"""
+    return re.sub(r'[0-9]+', '', str(symbol)).upper()
+
+
+def _expand_contract_digits(digits):
+    """郑商所3位年月('705') -> 4位('2705')：首位=年份末位，后两位=月份，取最近的未来。"""
+    d = str(digits)
+    if len(d) == 4:
+        return d
+    yl, mm = int(d[0]), int(d[1:])
+    now = dt.datetime.now()
+    best = None
+    floor = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    for y in range(now.year - 1, now.year + 4):
+        if y % 10 == yl:
+            try:
+                cand = dt.datetime(y, mm, 1)
+            except ValueError:
+                return d
+            if cand >= floor and (best is None or cand < best):
+                best = cand
+    return f'{best.year % 100:02d}{mm:02d}' if best else d
+
+
+def _tq_underlying_to_config(underlying, old_symbol):
+    """'CZCE.MA705' + 'MA2701' -> 'MA2705'（品种字母保留 config 原大小写，只换数字部分）。"""
+    m_old = re.match(r'([A-Za-z]+)', str(old_symbol))
+    if not m_old:
+        return None
+    part = str(underlying).split('.')[-1]
+    m = re.match(r'([A-Za-z]+)(\d+)', part)
+    if not m or m.group(1).upper() != m_old.group(1).upper():
+        return None
+    return m_old.group(1) + _expand_contract_digits(m.group(2))
+
+
+def dominant_contract_check():
+    """全品种主力检查（阻塞式，调用方放线程池）。返回切换日志列表。
+    链路：天勤主连 underlying_symbol → 与 config 比对 → 连续 2 轮一致 → 无持仓 → 切换。"""
+    logs = []
+    for c in list(config.CONTRACTS):
+        old = c['symbol']
+        letters = _product_prefix(old)
+        try:
+            us = engine.tq.TqData().get_underlying(old)
+        except Exception as e:
+            print(f'[主力] {letters} 查询失败：{type(e).__name__}: {str(e)[:80]}')
+            continue
+        new = _tq_underlying_to_config(us, old)
+        if not new or new == old:
+            _dominant_candidate.pop(letters, None)
+            continue
+        held = [p.get('symbol', '') for p in _positions_load()
+                if _product_prefix(p.get('symbol', '')) == letters]
+        if held:
+            print(f'[主力] {letters} 主力已移至 {new}，但有持仓 {held} → 暂不切换（平仓后自动切）')
+            _dominant_candidate.pop(letters, None)
+            continue
+        st = _dominant_candidate.setdefault(letters, {'sym': new, 'seen': 0})
+        if st['sym'] != new:
+            st.update(sym=new, seen=1)
+            continue
+        st['seen'] += 1
+        if st['seen'] < 2:
+            print(f'[主力] {letters} 候选新主力 {new}（第{st["seen"]}/2 次确认）')
+            continue
+        _dominant_candidate.pop(letters, None)
+        try:
+            cfg_path = os.path.join(_HERE, 'config.py')
+            with open(cfg_path, encoding='utf-8') as f:
+                src = f.read()
+            needle = f'"symbol": "{old}"'
+            if needle not in src:
+                print(f'[主力] config.py 未找到 {needle}，跳过写盘（请手工核对）')
+                continue
+            with open(cfg_path, 'w', encoding='utf-8') as f:
+                f.write(src.replace(needle, f'"symbol": "{new}"', 1))
+        except Exception as e:
+            print(f'[主力] 写 config.py 失败：{e}')
+            continue
+        c['symbol'] = new
+        config.CONTRACT_MAP.clear()
+        config.CONTRACT_MAP.update({x['symbol']: x for x in config.CONTRACTS})
+        _sync_contracts_to_gitee()
+        log = f'[主力] {letters} 主力切换 {old} → {new}（连续2轮确认、无持仓）。config.py 已改写，contracts.json/Gitee 已同步，手机端自动跟随'
+        print(log)
+        logs.append(log)
+    return logs
+
+
 async def fees_refresh_loop():
     """启动 3 分钟后拉一次手续费/保证金（用户定稿 2026-10-10：每次启动都刷新，
     特殊行情交易所调费率快；避开启动重活——首次行情基线+形态基线扫描那时已完成，
@@ -1506,6 +1604,13 @@ async def fees_refresh_loop():
         print('[fees] 启动刷新完成（手续费/保证金）')
     except Exception as e:
         print('[fees] 启动刷新失败（沿用旧缓存）：', e)
+    # ===== 主力合约自动检查（2026-11-23 用户定稿）：紧跟手续费刷新首查，此后每 30 分钟一轮 =====
+    while True:
+        try:
+            await asyncio.get_event_loop().run_in_executor(None, dominant_contract_check)
+        except Exception as e:
+            print('[主力] 检查循环异常：', type(e).__name__, str(e)[:120])
+        await asyncio.sleep(1800)
 
 
 async def keepwarm_loop():
@@ -2816,6 +2921,11 @@ async def api_tqstats():
 
 @app.get('/api/detail')
 async def api_detail(sym: str):
+    # 未知合约（已换月/参数写错）直接 404 说明，不让 engine.build_symbol 的
+    # CONTRACT_MAP[symbol] 抛 KeyError 变成 500 整屏堆栈（2026-12-11 修）
+    if sym not in config.CONTRACT_MAP:
+        return JSONResponse({'symbol': sym, 'error': f'未知合约 {sym}，不在 config.CONTRACTS 里（可能已换月）'},
+                            status_code=404)
     # 2026-10-26：缓存未命中时 get_detail 内部会 build_symbol（等天勤），丢线程池
     return JSONResponse(await asyncio.get_event_loop().run_in_executor(None, engine.get_detail, sym))
 

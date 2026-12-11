@@ -8,6 +8,19 @@
 import sys, os, types, logging, threading, time, re
 from typing import Optional
 
+# ========== 终端代理隔离（2026-11-23，2026-12-11 扩到新浪） ==========
+# 现场案例：终端挂 SOCKS 代理（Clash 类）时，requests 走代理且缺 python-socks 包，
+# tqsdk 认证/行情全灭：ImportError: connecting through a SOCKS proxy requires python-socks
+# 天勤是国内服务，直连即可——把 shinnytech.com 加进 NO_PROXY 绕开一切代理。
+# 2026-12-11 补：新浪行情 hq.sinajs.cn 同为国内接口，走 Clash 平时 2s，节点握手抖动时
+# 超过 engine.get_quotes 的 timeout=6 直接抛 ReadTimeout（/api/quotes 500）→ 一并直连。
+_np = os.environ.get('NO_PROXY', '')
+for _h in ('shinnytech.com', 'sinajs.cn'):
+    if _h not in _np:
+        _np = (_np.rstrip(',') + ',' + _h).lstrip(',')
+os.environ['NO_PROXY'] = _np
+os.environ['no_proxy'] = _np
+
 # ========== mock 冲突库 ==========
 _original_log = logging.Logger._log
 def _patched_log(self, level, msg, args, exc_info=None, extra=None, stack_info=False, **kwargs):
@@ -362,6 +375,21 @@ class TqData:
         """取当前有效的优先键列表 [(tq_sym,period_sec), ...]（60s 内）。"""
         now = time.time()
         return [k for k, ts in self._priority.items() if now - ts < 60]
+
+    def get_underlying(self, symbol):
+        """主连主力查询（2026-11-23 主力自动切换用）：MA2701 -> 'KQ.m@CZCE.MA' 的
+        underlying_symbol（天勤规则 = 持仓量最大，与同花顺/文华主力判定一致）。
+        返回天勤主力合约全串（如 'CZCE.MA705'）。阻塞式 get_quote，调用方放线程池。"""
+        tq_sym = to_tq_symbol(symbol)
+        kq_m = 'KQ.m@' + re.sub(r'\d+', '', tq_sym)   # 'CZCE.MA2701' -> 'KQ.m@CZCE.MA'
+        self._ensure_api()
+        with self._api_lock:
+            api = self._api
+            q = api.get_quote(kq_m)
+            us = str(getattr(q, 'underlying_symbol', '') or '')
+        if not us:
+            raise RuntimeError(f'{kq_m} 无 underlying_symbol（主力未定义？）')
+        return us
 
     def _wait_history(self, api, key, tq_sym, period_sec, data_length, max_wait=15):
         """订阅后循环等历史块真正落地，返回 True=历史完整 / False=可疑（不完整）。\n\n        长连接上其他订阅的 tick 会持续唤醒 wait_update——固定 deadline 的单次等待\n        会在历史大包到达前就返回，serial 里只剩 live 几根（30秒级新订阅只剩1-2根\n        的根因）。循环处理事件直到：有效根数过半（正常）、或连续多次无增长\n        （品种历史本来就短，次新合约等）。"""
