@@ -99,48 +99,152 @@ def _query_collection(col, qv, n):
                      include=["documents", "metadatas", "distances"])
 
 
-def search(query: str, top_k: int = config.TOP_K) -> list[dict]:
-    """双路召回：公共层（缠论原文）+ 私有层（体系疑问/周复盘/口径），按相似度合并。
+# ============ 混合检索：BM25（词法）+ 向量（语义）+ RRF 融合 ============
+# 2026-12-19 新增：纯向量召回对"区间套/盘整背驰"这类口径术语偶有漏召；
+# BM25 抓字面匹配，两路排名用 RRF（Reciprocal Rank Fusion）融合——只看名次、不看分数量纲。
+# 注意：两路都必须【跨公共层+私有层统一排名后再融合】，否则小集合（私有层只有几条）
+# 会因为层内排名天然靠前而被 RRF 放大（首版踩过：私有条占据 top3 把公共题挤掉）。
+RRF_K = 60            # RRF 常数（原论文 60）
+_BM25_CACHE = {}
 
-    公共层每条：{lesson, title, source, snippet, score, text(整课原文), kind='原文'}
-    私有层每条：{lesson=None, title, source, snippet, score, text='', kind}
+
+def _tokenize(text: str) -> list[str]:
+    """零依赖分词：中文按字符 bigram（含单字兜底），英文数字按词。"""
+    import re as _re
+    text = (text or '').lower()
+    toks = []
+    for m in _re.finditer(r'[a-z0-9]+|[\u4e00-\u9fff]+', text):
+        t = m.group(0)
+        if t[0].isascii():
+            toks.append(t)
+        elif len(t) == 1:
+            toks.append(t)
+        else:
+            toks.extend(t[i:i + 2] for i in range(len(t) - 1))
+    return toks
+
+
+def _bm25_index(client):
+    """懒构建并缓存：两层所有 chunk（title + 正文）拼成一个统一 BM25 索引。"""
+    if 'all' in _BM25_CACHE:
+        return _BM25_CACHE['all']
+    from collections import Counter
+    entries = []
+    for coll_name, is_private in ((config.COLLECTION, False), (config.COLLECTION_PRIVATE, True)):
+        col = client.get_or_create_collection(coll_name)
+        g = col.get(include=['documents', 'metadatas'])
+        for jid, doc, meta in zip(g.get('ids') or [], g.get('documents') or [],
+                                   g.get('metadatas') or []):
+            entries.append({'key': f'{coll_name}:{jid}', 'doc': doc or '',
+                            'meta': meta or {}, 'private': is_private})
+    counters, df = [], {}
+    for e in entries:
+        title = (e['meta'].get('title') or '') if not e['private'] else ''
+        toks = _tokenize(title + ' ' + e['doc'])
+        c = Counter(toks)
+        counters.append(c)
+        e['len'] = len(toks) or 1
+        for t in c:
+            df[t] = df.get(t, 0) + 1
+    N = len(entries)
+    idx = {'entries': entries, 'counters': counters, 'df': df, 'N': N,
+           'avgdl': (sum(e['len'] for e in entries) / N) if N else 0.0}
+    _BM25_CACHE['all'] = idx
+    return idx
+
+
+def _bm25_score(idx, q_toks, k1: float = 1.5, b: float = 0.75):
+    """统一索引上打 BM25 分，返回 [(entry_index, score)] 按分数降序（仅 >0）。"""
+    import math
+    N, avgdl, df = idx['N'], idx['avgdl'], idx['df']
+    q = list(set(q_toks))
+    out = []
+    for i, c in enumerate(idx['counters']):
+        dl = idx['entries'][i]['len']
+        s = 0.0
+        for qt in q:
+            f = c.get(qt, 0)
+            if not f:
+                continue
+            d = df.get(qt, 0)
+            idf = math.log(1 + (N - d + 0.5) / (d + 0.5))
+            s += idf * (f * (k1 + 1)) / (f + k1 * (1 - b + b * dl / avgdl))
+        if s > 0:
+            out.append((i, s))
+    out.sort(key=lambda x: -x[1])
+    return out
+
+
+def search(query: str, top_k: int = config.TOP_K) -> list[dict]:
+    """双路召回：公共层（缠论原文）+ 私有层（体系疑问/周复盘/口径）。
+    两路均【跨双层统一排名】：向量按余弦相似度、BM25 按词法分；
+    RRF 融合（k=60）后输出。score 保留余弦相似度（评估阈值用），rrf 为融合分。
+
+    公共层每条：{lesson, title, source, snippet, score, rrf, text(整课原文), kind='原文'}
+    私有层每条：{lesson=None, title, source, snippet, score, rrf, text='', kind}
     """
     _ensure_index()
     rewritten = rewrite(query)
     model = _load_model()
     qv = model.encode([config.QUERY_PREFIX + rewritten],
                       normalize_embeddings=True)[0]
+    q_toks = _tokenize(rewritten)
 
     client = chromadb.PersistentClient(path=str(config.CHROMA_DIR))
     corpus = _load_corpus()
-    cand = []
+
+    # ---------- 1) 向量路：跨两层收集 → 统一按余弦排序 ----------
+    v_all = {}   # key -> dict(cos, doc, meta, private)
     for coll_name, is_private in ((config.COLLECTION, False), (config.COLLECTION_PRIVATE, True)):
-        res = _query_collection(client.get_or_create_collection(coll_name), qv, top_k * 2)
-        for doc, meta, dist in zip(res["documents"][0], res["metadatas"][0], res["distances"][0]):
-            cand.append({"doc": doc, "meta": meta, "score": round(1 - dist, 4),
-                         "private": is_private})
-    cand.sort(key=lambda x: -x["score"])
+        res = _query_collection(client.get_or_create_collection(coll_name), qv, top_k * 3)
+        for jid, doc, meta, dist in zip(res['ids'][0], res['documents'][0],
+                                        res['metadatas'][0], res['distances'][0]):
+            v_all[f'{coll_name}:{jid}'] = {'cos': round(1 - dist, 4), 'doc': doc,
+                                           'meta': meta, 'private': is_private}
+    v_rank = sorted(v_all.keys(), key=lambda k: -v_all[k]['cos'])
+
+    # ---------- 2) BM25 路：统一索引（词法匹配） ----------
+    idx = _bm25_index(client)
+    b_top = _bm25_score(idx, q_toks)[:max(top_k * 3, 8)]
+    b_rank = []
+    for di, _s in b_top:
+        e = idx['entries'][di]
+        b_rank.append(e['key'])
+        if e['key'] not in v_all:
+            v_all[e['key']] = {'cos': 0.0, 'doc': e['doc'], 'meta': e['meta'],
+                               'private': e['private']}
+
+    # ---------- 3) RRF 融合（只看名次） ----------
+    rrf = {}
+    for rank, key in enumerate(v_rank, 1):
+        rrf[key] = rrf.get(key, 0.0) + 1.0 / (RRF_K + rank)
+    for rank, key in enumerate(b_rank, 1):
+        rrf[key] = rrf.get(key, 0.0) + 1.0 / (RRF_K + rank)
+    fused = sorted(rrf.items(), key=lambda x: -x[1])
 
     out, seen_lessons = [], set()
-    for c in cand:
-        if c["private"]:
+    for key, rrf_s in fused:
+        c = v_all[key]
+        meta, doc, is_private = c['meta'], c['doc'], c['private']
+        if is_private:
             out.append({
-                "lesson": None, "title": c["meta"].get("kind", "私有"),
-                "source": f"{c['meta'].get('kind', '私有')}"
-                          + (f"（{c['meta'].get('date')}）" if c["meta"].get("date") else ""),
-                "snippet": c["doc"], "score": c["score"], "text": "",
-                "kind": c["meta"].get("kind", "私有"),
+                "lesson": None, "title": meta.get("kind", "私有"),
+                "source": f"{meta.get('kind', '私有')}"
+                          + (f"（{meta.get('date')}）" if meta.get("date") else ""),
+                "snippet": doc, "score": c['cos'], "rrf": round(rrf_s, 6),
+                "text": "", "kind": meta.get("kind", "私有"),
             })
         else:
-            lesson = c["meta"]["lesson"]
+            lesson = meta["lesson"]
             if lesson in seen_lessons:
                 continue
             seen_lessons.add(lesson)
             parent = corpus.get(lesson, {})
             out.append({
-                "lesson": lesson, "title": c["meta"]["title"],
-                "source": f"缠论第{lesson}课", "snippet": c["doc"],
-                "score": c["score"], "text": parent.get("text", ""), "kind": "原文",
+                "lesson": lesson, "title": meta["title"],
+                "source": f"缠论第{lesson}课", "snippet": doc,
+                "score": c['cos'], "rrf": round(rrf_s, 6),
+                "text": parent.get("text", ""), "kind": "原文",
             })
         if len(out) >= top_k:
             break

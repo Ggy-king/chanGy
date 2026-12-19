@@ -1,0 +1,10 @@
+{"ts": "2026-11-15 17:04", "retrieval": {"recall1": 0.7, "recall3": 1.0, "neg_pass": 1.0}, "generation": null, "model_note": ""}
+{"ts": "2026-11-15 17:12", "retrieval": {"recall1": 0.7, "recall3": 1.0, "neg_pass": 1.0}, "generation": {"cite_rate": 1.0, "fabricate_rate": 0.5, "faithful_rate": 0.0}, "model_note": "full+judge"}
+{"ts": "2026-11-15 17:22", "retrieval": {"recall1": 0.7, "recall3": 1.0, "neg_pass": 1.0}, "generation": {"cite_rate": 0.5, "fabricate_rate": 0.0, "faithful_rate": 0.0}, "model_note": "full+judge"}
+{"ts": "2026-11-15 17:24", "retrieval": {"recall1": 0.7, "recall3": 1.0, "neg_pass": 1.0}, "generation": {"cite_rate": 1.0, "fabricate_rate": 0.0, "faithful_rate": 1.0}, "model_note": "full+judge"}
+{"ts": "2026-11-15 17:38", "retrieval": {"recall1": 0.636, "recall3": 0.909, "neg_pass": 1.0}, "generation": null, "model_note": ""}
+{"ts": "2026-11-15 17:38", "retrieval": {"recall1": 0.636, "recall3": 0.909, "neg_pass": 1.0}, "generation": null, "model_note": ""}
+{"ts": "2026-11-15 17:38", "retrieval": {"recall1": 0.727, "recall3": 1.0, "neg_pass": 1.0}, "generation": null, "model_note": ""}
+{"ts": "2026-12-19 13:24", "retrieval": {"recall1": 0.727, "recall3": 1.0, "neg_pass": 1.0}, "generation": null, "model_note": ""}
+{"ts": "2026-12-19 13:25", "retrieval": {"recall1": 0.364, "recall3": 0.727, "neg_pass": 1.0}, "generation": null, "model_note": ""}
+{"ts": "2026-12-19 13:26", "retrieval": {"recall1": 0.818, "recall3": 1.0, "neg_pass": 1.0}, "generation": null, "model_note": ""}
